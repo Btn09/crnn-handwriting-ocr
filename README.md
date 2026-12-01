@@ -1,40 +1,82 @@
-# CRNN Handwriting Recognition with Trigram Language Model
+# Handwriting Recognition with CRNN and a Trigram Language Model
 
-This project implements a high-performance **Convolutional Recurrent Neural Network (CRNN)** for recognizing handwritten text, specifically trained and evaluated on the world-renowned **IAM Handwriting Database**. It features a hybrid deep learning architecture combined with a **Trigram-based Language Model** for advanced post-processing.
+**English** | [Türkçe](README.tr.md)
 
-## Key Features
-- **Hybrid Architecture:** Uses CNN for visual feature extraction and Bi-LSTM for sequence modeling.
-- **Two-Stage Training:** Progressive learning starting from Word-level to Line-level for maximum stability.
-- **Advanced Post-Processing:** CTC Loss combined with Beam Search and a Trigram Autocorrect system.
-- **High Accuracy:** Optimized with learning rate scheduling and gradient clipping.
+A CRNN (convolutional recurrent neural network) that reads handwritten English text, trained on the IAM Handwriting
+Database. The raw model output is decoded with beam search and then corrected with a spell checker whose candidates are
+ranked by word, bigram and trigram counts from the IAM texts.
 
-## Dataset Sources
+- **Model:** 3 convolution layers (feature extraction) + a bidirectional LSTM (sequence modeling), trained with CTC loss,
+  so no character-level alignment is needed
+- **Two-stage training:** first on single words (128x32 images), then the same weights are fine-tuned on full lines
+  (512x32 images)
+- **Post-processing:** beam search (beam 3), then spell checker candidates are scored with word, bigram and trigram counts
+- **Demo:** a Gradio interface that reads a handwriting photo and shows the raw and corrected output side by side
 
-This project is built using the **IAM Handwriting Database**. To replicate the training and evaluation, please download the specific versions used from the links below:
+## Data
 
-1. **Line Level Dataset:** [IAM Handwriting Dataset (Lines)](https://www.kaggle.com/datasets/sumitparsad/iam-handwritting-dataset?select=lines.tgz)
-   - *Used for fine-tuning the model on full sentence structures.*
-2. **Word Level Dataset:** [IAM Word Dataset](https://www.kaggle.com/datasets/ngkinwang/iam-dataset)
-   - *Used for initial training to recognize individual characters and vocabulary.*
+[IAM Handwriting Database](https://fki.tic.heia-fr.ch/databases/iam-handwriting-database), the Kaggle copies I used:
 
-## Architecture Detail
-1. **CNN (VGG-style):** Extracts spatial features from handwritten images.
-2. **RNN (Bi-LSTM):** Captures temporal dependencies between characters.
-3. **CTC Loss:** Maps sequences to text without needing per-character alignment.
-4. **Trigram Correction:** Refines the output by calculating the probability of word sequences, significantly reducing Word Error Rate (WER).
+- Words: [IAM Word Dataset](https://www.kaggle.com/datasets/ngkinwang/iam-dataset), for the first training stage
+- Lines: [IAM Handwriting Dataset (Lines)](https://www.kaggle.com/datasets/sumitparsad/iam-handwritting-dataset?select=lines.tgz),
+  for fine-tuning on full lines
 
-## Evaluation Results
-The following results were achieved on a random test set of **500 samples** from the IAM dataset:
+Only words marked as correctly segmented (`ok`) in `words.txt` are used. The alphabet (`alphabet.txt`) has 79 characters:
+digits, upper and lower case letters, punctuation and space.
 
-| Metric | Accuracy / Rate |
-| :--- | :--- |
-| **Character Accuracy (1 - CER)** | **94.26%** |
-| **Word Accuracy (1 - WER)** | **90.40%** |
-| **Exact Match Accuracy** | **90.40%** |
-| **Character Error Rate (CER)** | 5.74% |
-| **Word Error Rate (WER)** | 9.60% |
+## Results
 
-## Installation & Usage
-### Requirements
+Word model + correction, 500 words sampled at random from the IAM word list (`evaluate_model.py`):
+
+| Metric | Value |
+| --- | --- |
+| Character accuracy (1 - CER) | 94.26% |
+| Word accuracy (1 - WER) | 90.40% |
+| Character error rate (CER) | 5.74% |
+| Word error rate (WER) | 9.60% |
+
+Since each sample is a single word, word accuracy is the same as exact match. These words were drawn from the same word
+list used for training (there is no separate held-out split), so the numbers are optimistic and not comparable with results
+on the official IAM test split. Evaluating on a writer-independent split is the first thing to fix.
+
+## Running
+
 ```bash
-pip install torch opencv-python numpy jiwer pyspellchecker
+pip install torch opencv-python numpy jiwer pyspellchecker gradio
+```
+
+Data paths are set at the top of each script.
+
+```bash
+python alphabet.py          # writes alphabet.txt
+python train_words.py       # stage 1: words, saves words_model_best.pth
+python train_lines.py       # stage 2: lines, starts from words_model_best.pth, saves lines_model_best.pth
+python evaluate_model.py    # CER/WER on 500 random words
+python testphoto.py         # reads a single line image with the line model
+python app.py               # Gradio demo, http://127.0.0.1:7860
+```
+
+Both trained models (`words_model_best.pth`, `lines_model_best.pth`, 6.8 MB each) are in the repository. Training runs on the CPU.
+
+## Files
+
+| File | Role |
+| --- | --- |
+| `alphabet.py`, `alphabet.txt` | Character set |
+| `prepare_words.py`, `prepare_lines.py` | Dataset classes for word and line images |
+| `train_words.py`, `train_lines.py` | Two-stage training (Adam, step learning rate decay, gradient clipping) |
+| `generate_trigram.py`, `predict_with_ngram.py` | N-gram counts from the IAM texts and n-gram based correction |
+| `evaluate_model.py` | Beam search, correction, CER/WER |
+| `testphoto.py` | Reading a single image |
+| `app.py` | Gradio demo |
+
+## Limitations
+
+- There is no held-out evaluation; see the note under Results.
+- The demo applies only the spell checker (no n-gram ranking), and photos taken with a phone look quite different from the
+  scanned IAM forms, so accuracy on such photos is lower.
+- The model reads a single line; a full page first needs line segmentation.
+
+## Author
+
+Batın Dikilitaş, Kocaeli University, Artificial Intelligence and Machine Learning
