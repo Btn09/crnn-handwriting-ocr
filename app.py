@@ -105,7 +105,7 @@ aruyuz = gr.Interface(
         gr.Textbox(label="Modelin Saf Görüşü (Ham Okuma)"),
         gr.Textbox(label="Sözlükle Düzeltilmiş Sonuç")
     ],
-    title="Batın'ın Yapay Zeka OCR Okuyucusu",
+    title="CRNN Handwriting Recognition",
     description="Telefonunuzun kamerasıyla bir el yazısı çekin, yapay zeka anında okusun!",
     theme="default"
 )
